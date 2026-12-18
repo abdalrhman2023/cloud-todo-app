@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}{{ code }} {{ title }}{% endblock %}
+
+{% block content %}
+<section class="narrow-page" aria-labelledby="error-heading">
+  <div class="surface-card error-card">
+    <span class="tag tag-overdue">HTTP {{ code }}</span>
+    <h1 id="error-heading" class="page-title">{{ title }}</h1>
+    <p class="page-lead">{{ message }}</p>
+    <div class="form-actions">
+      <a href="{{ url_for('index') }}" class="btn btn-primary">Back to tasks</a>
+      <a href="{{ url_for('health') }}" class="btn btn-secondary">System health</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

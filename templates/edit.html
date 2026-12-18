@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Task #{{ task.id }}{% endblock %}
+
+{% block content %}
+<section class="narrow-page" aria-labelledby="edit-task-heading">
+  <div class="breadcrumb">
+    <a href="{{ next_url or url_for('index') }}">&larr; Back to tasks</a>
+  </div>
+
+  <div class="surface-card">
+    <div class="card-head">
+      <div>
+        <span class="task-id">Task #{{ task.id }}</span>
+        <h1 id="edit-task-heading" class="page-title">Edit task</h1>
+      </div>
+      {% if task.is_overdue %}
+        <span class="tag tag-overdue">Overdue ({{ task.days_overdue }}d)</span>
+      {% endif %}
+    </div>
+
+    {% if form_errors %}
+      <div class="notice notice-error notice-stacked" role="alert">
+        <div class="notice-title">Unable to save changes:</div>
+        <ul class="error-list">
+          {% for field, err_msg in form_errors.items() %}
+            <li>{{ err_msg }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <form action="{{ url_for('edit_task_route', task_id=task.id) }}" method="POST" class="stack-form" novalidate>
+      <input type="hidden" name="next" value="{{ next_url }}">
+
+      <div class="field">
+        <label for="edit-title">Title <span class="req" aria-hidden="true">*</span></label>
+        <input
+          type="text"
+          id="edit-title"
+          name="title"
+          value="{{ form_values.title }}"
+          maxlength="200"
+          required
+          data-error="edit-title-error"
+          {% if form_errors.title %}aria-invalid="true" aria-describedby="edit-title-error"{% endif %}
+        >
+        <div id="edit-title-error" class="error-msg {% if form_errors.title %}is-visible{% endif %}">
+          {{ form_errors.title or "Task title is required." }}
+        </div>
+      </div>
+
+      <div class="field-pair">
+        <div class="field">
+          <label for="edit-owner">Owner <span class="req" aria-hidden="true">*</span></label>
+          <input
+            type="text"
+            id="edit-owner"
+            name="owner"
+            value="{{ form_values.owner }}"
+            list="edit-owner-suggestions"
+            maxlength="100"
+            required
+            data-error="edit-owner-error"
+            {% if form_errors.owner %}aria-invalid="true" aria-describedby="edit-owner-error"{% endif %}
+          >
+          <div id="edit-owner-error" class="error-msg {% if form_errors.owner %}is-visible{% endif %}">
+            {{ form_errors.owner or "Owner name is required." }}
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="edit-due-date">Due date <span class="req" aria-hidden="true">*</span></label>
+          <input
+            type="date"
+            id="edit-due-date"
+            name="due_date"
+            value="{{ form_values.due_date }}"
+            required
+            data-error="edit-due-error"
+            {% if form_errors.due_date %}aria-invalid="true" aria-describedby="edit-due-error"{% endif %}
+          >
+          <div id="edit-due-error" class="error-msg {% if form_errors.due_date %}is-visible{% endif %}">
+            {{ form_errors.due_date or "Enter a valid YYYY-MM-DD date." }}
+          </div>
+        </div>
+      </div>
+
+      <div class="field-pair">
+        <div class="field">
+          <label for="edit-priority">Priority <span class="req" aria-hidden="true">*</span></label>
+          <select
+            id="edit-priority"
+            name="priority"
+            required
+            data-error="edit-priority-error"
+            {% if form_errors.priority %}aria-invalid="true" aria-describedby="edit-priority-error"{% endif %}
+          >
+            {% for level in valid_priorities %}
+              <option value="{{ level }}" {% if form_values.priority == level %}selected{% endif %}>{{ level }}</option>
+            {% endfor %}
+          </select>
+          <div id="edit-priority-error" class="error-msg {% if form_errors.priority %}is-visible{% endif %}">
+            {{ form_errors.priority or "Choose Low, Medium, or High." }}
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="edit-status">Status <span class="req" aria-hidden="true">*</span></label>
+          <select
+            id="edit-status"
+            name="status"
+            required
+            data-error="edit-status-error"
+            {% if form_errors.status %}aria-invalid="true" aria-describedby="edit-status-error"{% endif %}
+          >
+            {% for st in valid_statuses %}
+              <option value="{{ st }}" {% if form_values.status == st %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+          </select>
+          <div id="edit-status-error" class="error-msg {% if form_errors.status %}is-visible{% endif %}">
+            {{ form_errors.status or "Choose a valid status." }}
+          </div>
+        </div>
+      </div>
+
+      <datalist id="edit-owner-suggestions">
+        {% for name in owners %}
+          <option value="{{ name }}"></option>
+        {% endfor %}
+      </datalist>
+
+      <div class="form-actions">
+        <a href="{{ next_url or url_for('index') }}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">Save changes</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

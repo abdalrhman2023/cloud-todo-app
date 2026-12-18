@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Tasks{% endblock %} — Cloud To-Do</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to content</a>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-top">
+        <a href="{{ url_for('index') }}" class="brand" aria-label="Cloud To-Do home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11l3 3L22 4"/>
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+            </svg>
+          </span>
+          <span class="brand-name">Cloud To-Do</span>
+        </a>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Primary">
+        <div class="nav-group-label">Workspace</div>
+
+        {% set is_board = request.endpoint == 'index' and request.args.get('view') == 'board' and not request.args.get('overdue') %}
+        {% set is_overdue = request.endpoint == 'index' and request.args.get('overdue') %}
+        {% set is_all_tasks = request.endpoint == 'index' and not is_overdue and not is_board %}
+
+        <a href="{{ url_for('index') }}"
+           class="nav-item {% if is_all_tasks %}is-active{% endif %}"
+           {% if is_all_tasks %}aria-current="page"{% endif %}>
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+            <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+          </svg>
+          <span>All Tasks</span>
+          {% if summary is defined %}
+            <span class="nav-count">{{ summary.total }}</span>
+          {% endif %}
+        </a>
+
+        <a href="{{ url_for('index', view='board') }}"
+           class="nav-item {% if is_board %}is-active{% endif %}"
+           {% if is_board %}aria-current="page"{% endif %}>
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="15" rx="1"/>
+          </svg>
+          <span>Board</span>
+        </a>
+
+        <a href="{{ url_for('index', overdue='1') }}"
+           class="nav-item {% if is_overdue %}is-active{% endif %}"
+           {% if is_overdue %}aria-current="page"{% endif %}>
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>
+          </svg>
+          <span>Overdue</span>
+          {% if summary is defined and summary.overdue > 0 %}
+            <span class="nav-count nav-count-danger">{{ summary.overdue }}</span>
+          {% endif %}
+        </a>
+
+        <div class="nav-group-label nav-group-spaced">Infrastructure</div>
+
+        <a href="{{ url_for('health') }}"
+           class="nav-item {% if request.endpoint == 'health' %}is-active{% endif %}"
+           {% if request.endpoint == 'health' %}aria-current="page"{% endif %}>
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          <span>System Health</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="{{ url_for('health') }}" class="stack-meta">
+          <span class="stack-row">
+            <span class="status-dot dot-ok" aria-hidden="true"></span>
+            <span class="stack-title">Docker Compose</span>
+          </span>
+          <span class="stack-sub">web (Flask) &middot; db (PostgreSQL)</span>
+        </a>
+      </div>
+    </aside>
+
+    <div class="content-shell">
+      <main id="main-content" class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack" role="status" aria-live="polite">
+              {% for category, message in messages %}
+                <div class="notice notice-{{ category }}">
+                  <span class="notice-dot" aria-hidden="true"></span>
+                  <span>{{ message }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <dialog id="delete-dialog" class="confirm-dialog" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-desc">
+    <div class="dialog-body">
+      <h2 id="delete-dialog-title" class="dialog-title">Delete task</h2>
+      <p id="delete-dialog-desc" class="dialog-desc">
+        Remove <strong id="delete-dialog-task-name"></strong> from PostgreSQL? This cannot be undone.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="delete-cancel-btn">Cancel</button>
+        <button type="button" class="btn btn-danger" id="delete-confirm-btn">Delete</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

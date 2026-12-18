@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}System Health{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div class="page-head-text">
+    <h1 id="health-heading" class="page-title">System Health</h1>
+    <p class="page-lead">Live service status for the Flask web container and PostgreSQL database container.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('health', format='json') }}" class="btn btn-secondary">JSON output</a>
+    <a href="{{ url_for('health') }}" class="btn btn-primary">Refresh check</a>
+  </div>
+</header>
+
+<div class="status-banner {% if health.status == 'ok' %}is-ok{% else %}is-down{% endif %}" role="status">
+  <span class="status-dot {% if health.status == 'ok' %}dot-ok{% else %}dot-overdue{% endif %}" aria-hidden="true"></span>
+  <div class="status-banner-body">
+    <strong>
+      {% if health.status == 'ok' %}
+        All Services Operational
+      {% else %}
+        Service Degraded — Database Unreachable
+      {% endif %}
+    </strong>
+    <span class="status-meta">
+      HTTP {{ "200" if health.status == 'ok' else "503" }} &middot; Checked <code class="mono-inline">{{ health.timestamp_utc }}</code>
+    </span>
+  </div>
+</div>
+
+<div class="health-grid">
+  <section class="surface-card" aria-labelledby="web-health-title">
+    <div class="card-head">
+      <h2 id="web-health-title" class="section-heading">Web Container</h2>
+      <span class="tag tag-ok">Healthy</span>
+    </div>
+    <dl class="kv-table">
+      <div class="kv-row">
+        <dt>Service</dt>
+        <dd><code>{{ health.service }}</code></dd>
+      </div>
+      <div class="kv-row">
+        <dt>Container Hostname</dt>
+        <dd><code>{{ health.container.hostname }}</code></dd>
+      </div>
+      <div class="kv-row">
+        <dt>Python Runtime</dt>
+        <dd><code>{{ health.container.python_version }}</code></dd>
+      </div>
+      <div class="kv-row">
+        <dt>Application State</dt>
+        <dd><code>running</code></dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="surface-card" aria-labelledby="db-health-title">
+    <div class="card-head">
+      <h2 id="db-health-title" class="section-heading">PostgreSQL Container</h2>
+      {% if health.database.connected %}
+        <span class="tag tag-ok">Connected</span>
+      {% else %}
+        <span class="tag tag-overdue">Disconnected</span>
+      {% endif %}
+    </div>
+    <dl class="kv-table">
+      <div class="kv-row">
+        <dt>Probe Query</dt>
+        <dd><code>SELECT 1</code> &rarr; <strong>{{ "OK" if health.database.connected else "FAILED" }}</strong></dd>
+      </div>
+      <div class="kv-row">
+        <dt>Endpoint</dt>
+        <dd><code>{{ health.database.host }}:{{ health.database.port }}</code></dd>
+      </div>
+      <div class="kv-row">
+        <dt>Database</dt>
+        <dd><code>{{ health.database.database }}</code></dd>
+      </div>
+      <div class="kv-row">
+        <dt>Query Latency</dt>
+        <dd><code>{{ health.database.latency_ms }} ms</code></dd>
+      </div>
+      {% if health.database.connected %}
+        <div class="kv-row">
+          <dt>Engine Version</dt>
+          <dd><code>{{ health.database.postgres_version }}</code></dd>
+        </div>
+        <div class="kv-row">
+          <dt>Stored Tasks</dt>
+          <dd><strong>{{ health.database.task_count }}</strong></dd>
+        </div>
+      {% else %}
+        <div class="kv-row">
+          <dt>Error</dt>
+          <dd class="is-overdue-date"><code>{{ health.database.error }}</code></dd>
+        </div>
+      {% endif %}
+    </dl>
+  </section>
+</div>
+{% endblock %}

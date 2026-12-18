@@ -1,0 +1,525 @@
+{% extends "base.html" %}
+
+{% block title %}Tasks{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div class="page-head-text">
+    <h1 id="dashboard-heading" class="page-title">
+      {% if filters.overdue %}Overdue Tasks{% else %}Team Task Board{% endif %}
+    </h1>
+    <p class="page-lead">Shared project checklist &middot; <span class="mono-inline">{{ today_iso }}</span></p>
+  </div>
+
+  <div class="page-actions">
+    <div class="segmented" role="group" aria-label="Display layout">
+      <a href="{{ table_view_url }}"
+         class="segmented-item {% if view_mode == 'table' %}is-selected{% endif %}"
+         {% if view_mode == 'table' %}aria-current="true"{% endif %}>
+        Table
+      </a>
+      <a href="{{ board_view_url }}"
+         class="segmented-item {% if view_mode == 'board' %}is-selected{% endif %}"
+         {% if view_mode == 'board' %}aria-current="true"{% endif %}>
+        Board
+      </a>
+    </div>
+
+    {% if summary.total == 0 %}
+      <form action="{{ url_for('seed_tasks_route') }}" method="POST" class="inline-form">
+        <button type="submit" class="btn btn-secondary">Load sample tasks</button>
+      </form>
+    {% endif %}
+  </div>
+</header>
+
+{% if action_error %}
+  <div class="notice notice-error" role="alert">
+    <span class="notice-dot" aria-hidden="true"></span>
+    <span>{{ action_error }}</span>
+  </div>
+{% endif %}
+
+<!-- Unified Summary Strip -->
+<section class="metric-strip" aria-label="Task status summary">
+  <a href="{{ url_for('index', status='To Do', view=view_mode) }}"
+     class="metric-cell {% if filters.status == 'To Do' and not filters.overdue %}is-active{% endif %}">
+    <span class="metric-head">
+      <span class="status-dot dot-todo" aria-hidden="true"></span>
+      <span class="metric-label">To Do</span>
+    </span>
+    <span class="metric-value">{{ summary.todo }}</span>
+  </a>
+
+  <a href="{{ url_for('index', status='In Progress', view=view_mode) }}"
+     class="metric-cell {% if filters.status == 'In Progress' and not filters.overdue %}is-active{% endif %}">
+    <span class="metric-head">
+      <span class="status-dot dot-progress" aria-hidden="true"></span>
+      <span class="metric-label">In Progress</span>
+    </span>
+    <span class="metric-value">{{ summary.in_progress }}</span>
+  </a>
+
+  <a href="{{ url_for('index', status='Done', view=view_mode) }}"
+     class="metric-cell {% if filters.status == 'Done' and not filters.overdue %}is-active{% endif %}">
+    <span class="metric-head">
+      <span class="status-dot dot-done" aria-hidden="true"></span>
+      <span class="metric-label">Done</span>
+    </span>
+    <span class="metric-value">{{ summary.done }}</span>
+  </a>
+
+  <a href="{{ url_for('index', overdue='1', view=view_mode) }}"
+     class="metric-cell metric-overdue {% if filters.overdue %}is-active{% endif %}">
+    <span class="metric-head">
+      <span class="status-dot dot-overdue" aria-hidden="true"></span>
+      <span class="metric-label">Overdue</span>
+    </span>
+    <span class="metric-value {% if summary.overdue > 0 %}is-danger{% endif %}">{{ summary.overdue }}</span>
+  </a>
+</section>
+
+<!-- Inline New Task Composer -->
+<section class="composer-card" id="new-task" aria-labelledby="new-task-heading">
+  <div class="composer-header">
+    <h2 id="new-task-heading" class="section-heading">Add task</h2>
+    <span class="section-note">All fields validated server-side</span>
+  </div>
+
+  {% if form_errors %}
+    <div class="notice notice-error notice-stacked" role="alert">
+      <div class="notice-title">Please fix the following before saving:</div>
+      <ul class="error-list">
+        {% for field, err_msg in form_errors.items() %}
+          <li>{{ err_msg }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form action="{{ url_for('create_task_route') }}" method="POST" aria-labelledby="new-task-heading" class="composer-form" novalidate>
+    <input type="hidden" name="next" value="{{ current_url }}">
+
+    <div class="composer-grid">
+      <div class="field field-title">
+        <label for="create-title">Title <span class="req" aria-hidden="true">*</span></label>
+        <input
+          type="text"
+          id="create-title"
+          name="title"
+          value="{{ form_values.title }}"
+          maxlength="200"
+          required
+          placeholder="e.g., Write Dockerfile for Flask service"
+          data-error="create-title-error"
+          {% if form_errors.title %}aria-invalid="true" aria-describedby="create-title-error"{% endif %}
+        >
+        <div id="create-title-error" class="error-msg {% if form_errors.title %}is-visible{% endif %}">
+          {{ form_errors.title or "Task title is required." }}
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="create-owner">Owner <span class="req" aria-hidden="true">*</span></label>
+        <input
+          type="text"
+          id="create-owner"
+          name="owner"
+          value="{{ form_values.owner }}"
+          list="owner-suggestions"
+          maxlength="100"
+          required
+          placeholder="e.g., Mona"
+          data-error="create-owner-error"
+          {% if form_errors.owner %}aria-invalid="true" aria-describedby="create-owner-error"{% endif %}
+        >
+        <div id="create-owner-error" class="error-msg {% if form_errors.owner %}is-visible{% endif %}">
+          {{ form_errors.owner or "Owner name is required." }}
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="create-due-date">Due date <span class="req" aria-hidden="true">*</span></label>
+        <input
+          type="date"
+          id="create-due-date"
+          name="due_date"
+          value="{{ form_values.due_date }}"
+          required
+          data-error="create-due-error"
+          {% if form_errors.due_date %}aria-invalid="true" aria-describedby="create-due-error"{% endif %}
+        >
+        <div id="create-due-error" class="error-msg {% if form_errors.due_date %}is-visible{% endif %}">
+          {{ form_errors.due_date or "Enter a valid YYYY-MM-DD date." }}
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="create-priority">Priority</label>
+        <select
+          id="create-priority"
+          name="priority"
+          required
+          data-error="create-priority-error"
+          {% if form_errors.priority %}aria-invalid="true" aria-describedby="create-priority-error"{% endif %}
+        >
+          {% for level in valid_priorities %}
+            <option value="{{ level }}" {% if form_values.priority == level %}selected{% endif %}>{{ level }}</option>
+          {% endfor %}
+        </select>
+        <div id="create-priority-error" class="error-msg {% if form_errors.priority %}is-visible{% endif %}">
+          {{ form_errors.priority or "Choose Low, Medium, or High." }}
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="create-status">Status</label>
+        <select
+          id="create-status"
+          name="status"
+          data-error="create-status-error"
+          {% if form_errors.status %}aria-invalid="true" aria-describedby="create-status-error"{% endif %}
+        >
+          {% for st in valid_statuses %}
+            <option value="{{ st }}" {% if form_values.status == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+        <div id="create-status-error" class="error-msg {% if form_errors.status %}is-visible{% endif %}">
+          {{ form_errors.status or "Choose a valid status." }}
+        </div>
+      </div>
+
+      <div class="composer-submit">
+        <button type="submit" class="btn btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          Add task
+        </button>
+      </div>
+    </div>
+  </form>
+</section>
+
+<!-- Filter & Search Bar -->
+<search class="filter-bar">
+  <form action="{{ url_for('index') }}" method="GET" class="filter-form" aria-label="Search and filter tasks">
+    <input type="hidden" name="view" value="{{ view_mode }}">
+
+    <div class="filter-controls">
+      <div class="search-input-wrap">
+        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <label for="filter-q" class="visually-hidden">Search title keyword</label>
+        <input
+          type="search"
+          id="filter-q"
+          name="q"
+          value="{{ filters.q }}"
+          placeholder="Search tasks by title..."
+          autocorrect="off"
+          spellcheck="false"
+        >
+      </div>
+
+      <div class="filter-item">
+        <label for="filter-owner" class="visually-hidden">Filter by owner</label>
+        <input
+          type="text"
+          id="filter-owner"
+          name="owner"
+          value="{{ filters.owner }}"
+          list="owner-suggestions"
+          placeholder="Owner"
+          autocorrect="off"
+          spellcheck="false"
+        >
+      </div>
+
+      <div class="filter-item">
+        <label for="filter-status" class="visually-hidden">Filter by status</label>
+        <select id="filter-status" name="status">
+          <option value="">Status: Any</option>
+          {% for st in valid_statuses %}
+            <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-item">
+        <label for="filter-priority" class="visually-hidden">Filter by priority</label>
+        <select id="filter-priority" name="priority">
+          <option value="">Priority: Any</option>
+          {% for level in valid_priorities %}
+            <option value="{{ level }}" {% if filters.priority == level %}selected{% endif %}>{{ level }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-item">
+        <label for="filter-due-date" class="visually-hidden">Filter by due date</label>
+        <input
+          type="date"
+          id="filter-due-date"
+          name="due_date"
+          value="{{ filters.due_date }}"
+          title="Filter by exact due date"
+        >
+      </div>
+
+      <label class="overdue-toggle" for="filter-overdue">
+        <input type="checkbox" id="filter-overdue" name="overdue" value="1" {% if filters.overdue %}checked{% endif %}>
+        <span>Overdue</span>
+      </label>
+
+      <div class="filter-buttons">
+        <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+        {% if has_active_filters %}
+          <a href="{{ url_for('index', view=view_mode) }}" class="btn btn-ghost btn-sm">Reset</a>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+
+  {% if filter_warnings %}
+    <div class="notice notice-warning" role="status">
+      <span class="notice-dot" aria-hidden="true"></span>
+      <div>
+        {% for warning in filter_warnings %}
+          <div>{{ warning }}</div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+</search>
+
+<datalist id="owner-suggestions">
+  {% for name in owners %}
+    <option value="{{ name }}"></option>
+  {% endfor %}
+</datalist>
+
+<!-- Task List / Board Section -->
+<section class="list-section" aria-labelledby="tasks-section-heading">
+  <div class="list-meta-bar">
+    <h2 id="tasks-section-heading" class="section-heading">
+      {% if has_active_filters %}
+        Showing {{ tasks|length }} of {{ summary.total }} tasks
+      {% else %}
+        All tasks <span class="count-muted">({{ tasks|length }})</span>
+      {% endif %}
+    </h2>
+    {% if has_active_filters %}
+      <a href="{{ url_for('index', view=view_mode) }}" class="clear-link">Clear active filters</a>
+    {% endif %}
+  </div>
+
+  {% if tasks|length == 0 %}
+    <div class="empty-state">
+      <p class="empty-title">
+        {% if has_active_filters %}
+          No matching tasks
+        {% else %}
+          No tasks yet
+        {% endif %}
+      </p>
+      <p class="empty-sub">
+        {% if has_active_filters %}
+          Try relaxing your filters to view all {{ summary.total }} stored task(s).
+        {% else %}
+          Add your first task above or load the sample dataset for a quick walkthrough.
+        {% endif %}
+      </p>
+      <div class="empty-actions">
+        {% if has_active_filters %}
+          <a href="{{ url_for('index', view=view_mode) }}" class="btn btn-secondary">Show all tasks</a>
+        {% else %}
+          <form action="{{ url_for('seed_tasks_route') }}" method="POST" class="inline-form">
+            <button type="submit" class="btn btn-secondary">Load sample tasks</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+  {% elif view_mode == 'table' %}
+    <div tabindex="0" role="region" aria-labelledby="tasks-table-caption" class="table-wrapper">
+      <table class="tasks-table">
+        <caption id="tasks-table-caption" class="visually-hidden">
+          Project tasks showing title, owner, due date, priority, quick status controls, and actions
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Task</th>
+            <th scope="col">Owner</th>
+            <th scope="col">Due</th>
+            <th scope="col">Priority</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="col-actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for task in tasks %}
+            <tr class="{% if task.is_overdue %}is-overdue-row{% elif task.status == 'Done' %}is-done-row{% endif %}">
+              <th scope="row" class="task-title-cell">
+                <div class="task-title-line">
+                  <span class="task-id">#{{ task.id }}</span>
+                  <span class="task-title-text">{{ task.title }}</span>
+                  {% if task.is_overdue %}
+                    <span class="tag tag-overdue">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>
+                      </svg>
+                      Overdue ({{ task.days_overdue }}d)
+                    </span>
+                  {% elif task.is_due_today %}
+                    <span class="tag tag-today">Due today</span>
+                  {% endif %}
+                </div>
+              </th>
+
+              <td>
+                <span class="owner-pill">
+                  <span class="avatar" aria-hidden="true">{{ task.owner[:1]|upper }}</span>
+                  <span>{{ task.owner }}</span>
+                </span>
+              </td>
+
+              <td class="mono-cell {% if task.is_overdue %}is-overdue-date{% endif %}">
+                {{ task.due_date_iso }}
+              </td>
+
+              <td>
+                <span class="priority-label priority-{{ task.priority|lower }}">
+                  <span class="priority-bars" aria-hidden="true">
+                    <span class="bar b1"></span>
+                    <span class="bar b2"></span>
+                    <span class="bar b3"></span>
+                  </span>
+                  {{ task.priority }}
+                </span>
+              </td>
+
+              <td>
+                <form action="{{ url_for('update_status_route', task_id=task.id) }}" method="POST" class="status-group" aria-label="Change status for {{ task.title }}">
+                  <input type="hidden" name="next" value="{{ current_url }}">
+                  {% for st in valid_statuses %}
+                    <button
+                      type="submit"
+                      name="status"
+                      value="{{ st }}"
+                      class="status-btn {% if task.status == st %}is-current st-{{ st|lower|replace(' ', '-') }}{% endif %}"
+                      {% if task.status == st %}aria-pressed="true"{% else %}aria-pressed="false"{% endif %}
+                    >{{ st }}</button>
+                  {% endfor %}
+                </form>
+              </td>
+
+              <td class="actions-cell">
+                <a href="{{ url_for('edit_task_route', task_id=task.id, next=current_url) }}" class="row-action">Edit</a>
+                <form
+                  action="{{ url_for('delete_task_route', task_id=task.id) }}"
+                  method="POST"
+                  class="inline-form js-delete-form"
+                  data-task-title="{{ task.title }}"
+                >
+                  <input type="hidden" name="next" value="{{ current_url }}">
+                  <button type="submit" class="row-action row-action-danger">Delete</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+  {% else %}
+    <div class="board-grid">
+      {% for col_status in valid_statuses %}
+        {% set col_tasks = grouped_tasks[col_status] %}
+        <section class="board-col" aria-label="{{ col_status }} column">
+          <div class="board-col-head">
+            <span class="board-col-title-wrap">
+              <span class="status-dot dot-{{ col_status|lower|replace(' ', '-') }}" aria-hidden="true"></span>
+              <h3 class="board-col-title">{{ col_status }}</h3>
+            </span>
+            <span class="col-count">{{ col_tasks|length }}</span>
+          </div>
+
+          <div class="board-cards">
+            {% if col_tasks|length == 0 %}
+              <div class="board-empty">No tasks in {{ col_status }}</div>
+            {% else %}
+              {% for task in col_tasks %}
+                <article class="board-card {% if task.is_overdue %}is-overdue-card{% endif %}">
+                  <div class="board-card-top">
+                    <span class="task-id">#{{ task.id }}</span>
+                    <span class="priority-label priority-{{ task.priority|lower }}">
+                      <span class="priority-bars" aria-hidden="true">
+                        <span class="bar b1"></span>
+                        <span class="bar b2"></span>
+                        <span class="bar b3"></span>
+                      </span>
+                      {{ task.priority }}
+                    </span>
+                  </div>
+
+                  <h4 class="board-card-title">{{ task.title }}</h4>
+
+                  <div class="board-card-meta">
+                    <span class="owner-pill">
+                      <span class="avatar" aria-hidden="true">{{ task.owner[:1]|upper }}</span>
+                      <span>{{ task.owner }}</span>
+                    </span>
+                    <span class="mono-cell {% if task.is_overdue %}is-overdue-date{% endif %}">
+                      {{ task.due_date_iso }}
+                    </span>
+                  </div>
+
+                  {% if task.is_overdue %}
+                    <div>
+                      <span class="tag tag-overdue">Overdue ({{ task.days_overdue }}d)</span>
+                    </div>
+                  {% elif task.is_due_today %}
+                    <div>
+                      <span class="tag tag-today">Due today</span>
+                    </div>
+                  {% endif %}
+
+                  <div class="board-card-foot">
+                    <form action="{{ url_for('update_status_route', task_id=task.id) }}" method="POST" class="status-group status-group-compact">
+                      <input type="hidden" name="next" value="{{ current_url }}">
+                      {% for st in valid_statuses %}
+                        <button
+                          type="submit"
+                          name="status"
+                          value="{{ st }}"
+                          class="status-btn {% if task.status == st %}is-current st-{{ st|lower|replace(' ', '-') }}{% endif %}"
+                          {% if task.status == st %}aria-pressed="true"{% else %}aria-pressed="false"{% endif %}
+                        >{{ st }}</button>
+                      {% endfor %}
+                    </form>
+
+                    <div class="board-card-links">
+                      <a href="{{ url_for('edit_task_route', task_id=task.id, next=current_url) }}" class="row-action">Edit</a>
+                      <form
+                        action="{{ url_for('delete_task_route', task_id=task.id) }}"
+                        method="POST"
+                        class="inline-form js-delete-form"
+                        data-task-title="{{ task.title }}"
+                      >
+                        <input type="hidden" name="next" value="{{ current_url }}">
+                        <button type="submit" class="row-action row-action-danger">Delete</button>
+                      </form>
+                    </div>
+                  </div>
+                </article>
+              {% endfor %}
+            {% endif %}
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
